@@ -83,18 +83,14 @@ def run(notebook, html=False, executable=None, **kwargs):
     return subprocess.check_call(argv)
 
 
-def _pytest_nodeid_prefix(path):
-    return os.path.splitdrive(path)[1][1:].replace(os.path.sep, "/") + "/"
-
-
 def runWithReport(notebook, executable=None, collect_only=False, **run_kw):
-    """Run notebook's celltests in a subprocess and return exit status."""
+    """Run or collect notebook cell tests in a subprocess and return their results."""
     tmpd = tempfile.mkdtemp()
     py_file = os.path.join(tmpd, os.path.basename(notebook).replace(".ipynb", ".py"))
     json_file = os.path.join(tmpd, os.path.basename(notebook).replace(".ipynb", ".json"))
-    _ = run(notebook, filename=py_file, **run_kw)
     ret = []
     try:
+        generateTests(notebook, filename=py_file, **run_kw)
         # enable collecting info via json
         with open(os.path.join(tmpd, "conftest.py"), "w", encoding="utf8") as f:
             f.write(JSON_CONFD)
@@ -102,35 +98,29 @@ def runWithReport(notebook, executable=None, collect_only=False, **run_kw):
         argv = executable + ["--internal-json-report=" + json_file, py_file]
         if collect_only:
             argv.append("--collect-only")
-        subprocess.call(argv)
+        completed = subprocess.run(argv)
+        if completed.returncode not in (0, 1, 5):
+            completed.check_returncode()
         with open(json_file, "r", encoding="utf-8") as f:
-            # load json from file
             data = json.load(f)
 
-        data = [
-            d
-            for d in data["reports"] + data["collected_items"]
-            if d.get("nodeid", "") and (collect_only or d.get("when") == "call")
-        ]
-        prefix = _pytest_nodeid_prefix(tmpd)
-        for node in data:
-            # replace relative path, strip leading ::
-            node["nodeid"] = node["nodeid"].replace(prefix, "").strip(":")
+        if collect_only:
+            reports = data["collected_items"]
+        else:
+            reports = (report for report in data["reports"] if report.get("when") == "call")
 
-            if node.get("outcome") == "passed":
-                outcome = 1
-            elif "outcome" not in node:
+        for report in reports:
+            test_name = report["nodeid"].rsplit("::", 1)[-1]
+            if collect_only:
                 outcome = 0
             else:
-                outcome = -1
+                outcome = 1 if report["outcome"] == "passed" else -1
 
-            if "test_cell_coverage" in node["nodeid"]:
+            if test_name == "test_cell_coverage":
                 ret.append(TestMessage(-1, "Testing cell coverage", TestType.CELL_COVERAGE, outcome))
-            elif "test_cell" in node["nodeid"]:
-                cell_no = node["nodeid"].rsplit("_", 1)[-1]
-                ret.append(TestMessage(int(cell_no) + 1, "Testing cell", TestType.CELL_TEST, outcome))
-            else:
-                continue
+            elif test_name.startswith("test_code_cell_"):
+                cell_no = int(test_name.removeprefix("test_code_cell_"))
+                ret.append(TestMessage(cell_no, "Testing cell", TestType.CELL_TEST, outcome))
     finally:
         shutil.rmtree(tmpd)
     return ret
