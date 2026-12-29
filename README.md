@@ -39,6 +39,8 @@ When converting notebooks into html/pdf/email reports, they are executed top-to-
 ## Doesn't this already exist?
 [Nbval](https://github.com/computationalmodelling/nbval) is a great product (we leverage it in this project) and I recommend using it for notebook regression tests. But it only allows for testing for unexpected failures or simple output equality tests.
 
+If you want to test a function defined in a notebook, [testbook](https://github.com/nteract/testbook) lets you call it from a separate Python test file. If you want to check how a report changes as cells run in order, use `nbcelltests` to attach assertions to individual cells. For example, you can check the row count after one cell filters a dataset and the total after the next cell groups it.
+
 ## So why do I want this again?
 This doesn't necessarily help you if your data sources go down, but its likely you'll notice this anyway. Where this comes in handy is:
 
