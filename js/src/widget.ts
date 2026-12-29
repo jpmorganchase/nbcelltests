@@ -394,8 +394,6 @@ export class CelltestsWidget extends Widget {
       this.currentActiveCell.model.setMetadata("tests", tests);
       this.setIndicatorTests();
     } else if (this.currentActiveCell !== null) {
-      // TODO this?
-      this.currentActiveCell.model.deleteMetadata("tests");
       this.setIndicatorNonCode();
     }
   }
